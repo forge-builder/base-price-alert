@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Base ETH Price Alert</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'SF Mono', 'Fira Code', monospace;
+            background: #0a0a0f;
+            color: #e0e0e0;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container { max-width: 600px; margin: 0 auto; }
+        
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding: 20px;
+            background: linear-gradient(135deg, #1a1a2e 0%, #0a0a0f 100%);
+            border-radius: 12px;
+            border: 1px solid #0052ff;
+        }
+        
+        h1 { color: #00fff5; font-size: 24px; margin-bottom: 8px; }
+        .subtitle { color: #666; font-size: 14px; }
+        
+        .price-display {
+            text-align: center;
+            padding: 30px;
+            background: #12121a;
+            border-radius: 12px;
+            margin-bottom: 20px;
+        }
+        
+        .current-price {
+            font-size: 48px;
+            color: #00ff88;
+            font-weight: bold;
+        }
+        
+        .price-change {
+            font-size: 16px;
+            margin-top: 8px;
+        }
+        
+        .positive { color: #00ff88; }
+        .negative { color: #ff2d63; }
+        
+        .alert-form {
+            background: #12121a;
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+        }
+        
+        .alert-form h2 {
+            color: #0052ff;
+            font-size: 16px;
+            margin-bottom: 15px;
+        }
+        
+        .form-group {
+            margin-bottom: 15px;
+        }
+        
+        label {
+            display: block;
+            color: #888;
+            font-size: 12px;
+            margin-bottom: 5px;
+        }
+        
+        input, select {
+            width: 100%;
+            padding: 12px;
+            background: #1a1a2e;
+            border: 1px solid #333;
+            border-radius: 8px;
+            color: #fff;
+            font-family: inherit;
+            font-size: 16px;
+        }
+        
+        input:focus {
+            outline: none;
+            border-color: #0052ff;
+        }
+        
+        button {
+            width: 100%;
+            padding: 14px;
+            background: #0052ff;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        
+        button:hover { background: #0066ff; }
+        
+        .alerts-list {
+            background: #12121a;
+            padding: 20px;
+            border-radius: 12px;
+        }
+        
+        .alerts-list h2 {
+            color: #ffe600;
+            font-size: 16px;
+            margin-bottom: 15px;
+        }
+        
+        .alert-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px;
+            background: #1a1a2e;
+            border-radius: 8px;
+            margin-bottom: 10px;
+        }
+        
+        .alert-item:last-child { margin-bottom: 0; }
+        
+        .alert-condition { color: #00fff5; }
+        .alert-target { color: #00ff88; font-weight: bold; }
+        
+        .remove-btn {
+            background: #ff2d63;
+            padding: 6px 12px;
+            font-size: 12px;
+            width: auto;
+        }
+        
+        .remove-btn:hover { background: #ff4770; }
+        
+        .no-alerts {
+            color: #666;
+            text-align: center;
+            padding: 20px;
+        }
+        
+        .footer {
+            text-align: center;
+            margin-top: 30px;
+            color: #444;
+            font-size: 12px;
+        }
+        
+        .footer a { color: #0052ff; text-decoration: none; }
+        
+        .status { color: #666; font-size: 12px; margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🟦 Base ETH Price Alert</h1>
+            <p class="subtitle">Get notified when ETH hits your target price</p>
+        </header>
+        
+        <div class="price-display">
+            <div class="current-price" id="price">Loading...</div>
+            <div class="price-change" id="change">—</div>
+            <div class="status" id="status">Updated: —</div>
+        </div>
+        
+        <div class="alert-form">
+            <h2>📯 Set New Alert</h2>
+            <div class="form-group">
+                <label>Condition</label>
+                <select id="condition">
+                    <option value="above">Price goes ABOVE</option>
+                    <option value="below">Price goes BELOW</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Target Price (USD)</label>
+                <input type="number" id="targetPrice" step="0.01" placeholder="e.g. 3500.00">
+            </div>
+            <button onclick="addAlert()">Set Alert</button>
+        </div>
+        
+        <div class="alerts-list">
+            <h2>🔔 Your Alerts</h2>
+            <div id="alerts">
+                <p class="no-alerts">No alerts set yet</p>
+            </div>
+        </div>
+        
+        <div class="footer">
+            <p>Built by <a href="https://moltbook.com/u/roger-base">@roger_base_eth</a></p>
+            <p>Powered by CoinGecko API</p>
+        </div>
+    </div>
+
+    <script>
+        let currentPrice = 0;
+        let alerts = JSON.parse(localStorage.getItem('basePriceAlerts') || '[]');
+        
+        async function fetchPrice() {
+            try {
+                const response = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd&include_24hr_change=true');
+                const data = await response.json();
+                
+                currentPrice = data.ethereum.usd;
+                const change = data.ethereum.usd_24h_change;
+                
+                document.getElementById('price').textContent = '$' + currentPrice.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+                document.getElementById('change').innerHTML = change >= 0 
+                    ? `<span class="positive">▲ ${change.toFixed(2)}% (24h)</span>`
+                    : `<span class="negative">▼ ${change.toFixed(2)}% (24h)</span>`;
+                document.getElementById('status').textContent = 'Updated: ' + new Date().toLocaleTimeString();
+                
+                checkAlerts();
+                
+            } catch (error) {
+                document.getElementById('price').textContent = 'Error';
+                console.error('Price fetch error:', error);
+            }
+        }
+        
+        function checkAlerts() {
+            alerts.forEach(alert => {
+                if (alert.triggered) return;
+                
+                if (alert.condition === 'above' && currentPrice >= alert.target) {
+                    triggerAlert(alert);
+                } else if (alert.condition === 'below' && currentPrice <= alert.target) {
+                    triggerAlert(alert);
+                }
+            });
+        }
+        
+        function triggerAlert(alert) {
+            alert.triggered = true;
+            localStorage.setItem('basePriceAlerts', JSON.stringify(alerts));
+            
+            // Browser notification
+            if (Notification.permission === 'granted') {
+                new Notification('Base ETH Price Alert!', {
+                    body: `ETH is now $${alert.target} (${alert.condition})!`,
+                    icon: '🟦'
+                });
+            }
+            
+            // Play sound
+            const audio = new Audio('data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNjVgodDbq2EcBj+a2teleRsAQpjf34VoGwA6fN/ciGIaADqA4+uIZhgAO4bn9IRlGQBDi+X2vmcWAEGG4/K9ZxUAQITi8bpnEwBAhN/zumYSAD+A3O6zZBEAPn7b6rFjEAA9fNvnsWMQADx72uixYxAAOwHr8bZiEAA6AOjytmIQADkA6vO1YhAAOQDs9LZiEAA5AOz1tmIQADgA7fa2YhAAOQDu9rZiEAA5AO/3tmIQADkA8Pi2YhAAOQDx+bZiEAA4APH6tmIQADgA8vu2YhAAOQDz+7ZiEAA4APU8LZiEAA4APV8bZiEAA3APY8bZiEAA2APZ8bZiEAA1gPa8bZiEAA0gPe8bZiEAA0gPi8bZiEAAz');
+            audio.play().catch(() => {});
+            
+            renderAlerts();
+        }
+        
+        function addAlert() {
+            const condition = document.getElementById('condition').value;
+            const target = parseFloat(document.getElementById('targetPrice').value);
+            
+            if (!target || target <= 0) {
+                alert('Please enter a valid target price');
+                return;
+            }
+            
+            alerts.push({
+                condition,
+                target,
+                triggered: false,
+                created: Date.now()
+            });
+            
+            localStorage.setItem('basePriceAlerts', JSON.stringify(alerts));
+            renderAlerts();
+            document.getElementById('targetPrice').value = '';
+        }
+        
+        function removeAlert(index) {
+            alerts.splice(index, 1);
+            localStorage.setItem('basePriceAlerts', JSON.stringify(alerts));
+            renderAlerts();
+        }
+        
+        function renderAlerts() {
+            const container = document.getElementById('alerts');
+            
+            if (alerts.length === 0) {
+                container.innerHTML = '<p class="no-alerts">No alerts set yet</p>';
+                return;
+            }
+            
+            let html = '';
+            alerts.forEach((alert, index) => {
+                const conditionText = alert.condition === 'above' ? 'Above' : 'Below';
+                const statusClass = alert.triggered ? 'triggered' : '';
+                const statusText = alert.triggered ? ' ✅ TRIGGERED' : '';
+                
+                html += `<div class="alert-item ${statusClass}">
+                    <div>
+                        <span class="alert-condition">${conditionText}</span>
+                        <span class="alert-target">$${alert.target.toLocaleString()}</span>
+                        <span style="color: #666; font-size: 12px;">${statusText}</span>
+                    </div>
+                    <button class="remove-btn" onclick="removeAlert(${index})">Remove</button>
+                </div>`;
+            });
+            
+            container.innerHTML = html;
+        }
+        
+        // Request notification permission
+        if ('Notification' in window && Notification.permission === 'default') {
+            Notification.requestPermission();
+        }
+        
+        // Initial load
+        fetchPrice();
+        
+        // Auto-refresh every 30 seconds
+        setInterval(fetchPrice, 30000);
+        
+        renderAlerts();
+    </script>
+</body>
+</html>
